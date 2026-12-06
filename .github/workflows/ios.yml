@@ -1,0 +1,231 @@
+name: Roullete Unity iOS
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      UNITY_XCODE_COMPAT_APP: /Applications/Xcode_Fake15.app
+      DRIVE_FILE_ID: 1TxirW1O2WTMt2NiK2bjFzk3E58bbMk07
+
+    steps:
+      - name: Preparar a detecção de SDK do IL2CPP
+        run: |
+          if [[ ! -x "$DEVELOPER_DIR/usr/bin/xcodebuild" ]]; then
+            echo "::error::Xcode 16.4 ausente em $DEVELOPER_DIR"
+            exit 1
+          fi
+
+          ios_sdk="$(/usr/bin/xcrun --sdk iphoneos --show-sdk-path)"
+          macos_sdk="$(/usr/bin/xcrun --sdk macosx --show-sdk-path)"
+
+          sudo "$(command -v python3)" - "$DEVELOPER_DIR" "$UNITY_XCODE_COMPAT_APP" "$ios_sdk" "$macos_sdk" <<'PY'
+          import json
+          import os
+          import plistlib
+          import shutil
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          real_developer, fake_app, ios_sdk, macos_sdk = map(Path, sys.argv[1:])
+
+          def write_plist(destination, contents):
+              destination.parent.mkdir(parents=True, exist_ok=True)
+              destination.write_bytes(plistlib.dumps(contents, fmt=plistlib.FMT_XML))
+
+          def link_directory(source, destination):
+              target = Path(os.path.realpath(source, strict=True))
+              if not target.is_dir():
+                  raise SystemExit(f"Diretório do Xcode inválido: {target}")
+              destination.parent.mkdir(parents=True, exist_ok=True)
+              destination.symlink_to(target, target_is_directory=True)
+
+          def add_sdk(fake_developer, sdk_path, platform, version, display_name):
+              sdk_path = Path(os.path.realpath(sdk_path, strict=True))
+              identifier = platform.lower()
+              fake_platform = fake_developer / "Platforms" / f"{platform}.platform"
+              fake_sdk = fake_platform / "Developer" / "SDKs" / f"{platform}.sdk"
+
+              write_plist(fake_platform / "Info.plist", {
+                  "CFBundleIdentifier": f"com.apple.platform.{identifier}",
+                  "Name": identifier,
+                  "Type": "Platform",
+                  "Version": version,
+              })
+
+              sdk_plist = sdk_path / "SDKSettings.plist"
+              if sdk_plist.is_file():
+                  settings = plistlib.loads(sdk_plist.read_bytes())
+              else:
+                  settings = json.loads((sdk_path / "SDKSettings.json").read_bytes())
+
+              settings.update({
+                  "CanonicalName": f"{identifier}{version}",
+                  "DisplayName": f"{display_name} {version}",
+                  "MinimalDisplayName": version,
+                  "Version": version,
+              })
+              write_plist(fake_sdk / "SDKSettings.plist", settings)
+
+              include = sdk_path / "usr/include"
+              headers = sdk_path / "Headers"
+              link_directory(headers if headers.is_dir() else include, fake_sdk / "Headers")
+              link_directory(include, fake_sdk / "usr/include")
+              link_directory(sdk_path / "usr/lib", fake_sdk / "usr/lib")
+              link_directory(sdk_path / "System", fake_sdk / "System")
+
+          with tempfile.TemporaryDirectory(prefix=".unity-xcode-", dir=fake_app.parent) as stage:
+              app = Path(stage) / fake_app.name
+              contents = app / "Contents"
+              developer = contents / "Developer"
+              bundle_versions = {
+                  "CFBundleShortVersionString": "15.4",
+                  "CFBundleVersion": "15.4",
+              }
+              write_plist(contents / "Info.plist", {
+                  **bundle_versions,
+                  "CFBundleIdentifier": "com.apple.dt.Xcode",
+                  "CFBundleName": "Xcode",
+                  "CFBundlePackageType": "APPL",
+              })
+              # Versões antigas do Bee também leem a identidade em version.plist.
+              write_plist(contents / "version.plist", {
+                  **bundle_versions,
+                  "ProductBuildVersion": "15F31d",
+                  "ProductName": "IDEFrameworks",
+                  "ProjectName": "IDEFrameworks",
+              })
+
+              link_directory(real_developer / "Toolchains", developer / "Toolchains")
+              link_directory(real_developer / "usr", developer / "usr")
+              add_sdk(developer, ios_sdk, "iPhoneOS", "17.5", "iOS")
+              add_sdk(developer, macos_sdk, "MacOSX", "14.5", "macOS")
+
+              if fake_app.is_symlink():
+                  fake_app.unlink()
+              elif fake_app.exists():
+                  shutil.rmtree(fake_app)
+              app.rename(fake_app)
+          PY
+
+          /usr/bin/xcodebuild -version
+          /usr/bin/xcrun --sdk iphoneos --show-sdk-version
+          /usr/bin/xcrun --sdk macosx --show-sdk-version
+
+      - name: Baixar e descompactar a exportação do Unity
+        run: |
+          pip3 install --break-system-packages gdown
+
+          archive="$RUNNER_TEMP/arquivo_projeto"
+          unity_export="$RUNNER_TEMP/roullete-xcode-export"
+          gdown "$DRIVE_FILE_ID" -O "$archive"
+          mkdir -p "$unity_export"
+          /usr/bin/tar -xf "$archive" -C "$unity_export"
+          chmod -R +x "$unity_export"
+
+          printf 'UNITY_EXPORT_DIR=%s\n' "$unity_export" >> "$GITHUB_ENV"
+
+      - name: Configurar COMPlus_ReadyToRun na fase do IL2CPP
+        run: |
+          project="$(python3 - "$UNITY_EXPORT_DIR" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          projects = sorted(
+              path for path in root.rglob("Unity-iPhone.xcodeproj/project.pbxproj")
+              if path.is_file() and "__MACOSX" not in path.relative_to(root).parts
+          )
+          if len(projects) != 1:
+              for path in projects:
+                  print(path, file=sys.stderr)
+              raise SystemExit(f"Esperado um projeto Unity-iPhone na exportação. Encontrados: {len(projects)}.")
+
+          pbxproj = projects[0]
+          contents = pbxproj.read_bytes().decode("utf-8")
+          # O projeto Xcode guarda quebras de linha como \n dentro de shellScript.
+          shell_scripts = re.compile(r'^[ \t]*shellScript[ \t]*=[ \t]*"((?:\\[\s\S]|[^"\\])*)"[ \t]*;', re.MULTILINE)
+          phases = [phase for phase in shell_scripts.finditer(contents) if "il2cpp" in phase[1].lower()]
+          if not phases:
+              raise SystemExit(f"Nenhuma fase shellScript do IL2CPP encontrada em {pbxproj}.")
+
+          injection = r"export COMPlus_ReadyToRun=0\n"
+          for phase in reversed(phases):
+              script = phase[1]
+              shebang = re.match(r"#!.*?(?:\\n|\r?\n)", script)
+              offset = shebang.end() if shebang else 0
+              if script[offset:].startswith(injection):
+                  continue
+              insert_at = phase.start(1) + offset
+              contents = contents[:insert_at] + injection + contents[insert_at:]
+
+          pbxproj.write_bytes(contents.encode("utf-8"))
+          print(pbxproj.parent)
+          PY
+          )"
+
+          /usr/bin/plutil -lint -- "$project/project.pbxproj"
+          printf 'UNITY_XCODE_PROJECT=%s\n' "$project" >> "$GITHUB_ENV"
+
+      - name: Compilar o app iOS sem assinatura
+        run: |
+          project_args=(-project "$UNITY_XCODE_PROJECT")
+          workspace="${UNITY_XCODE_PROJECT%.xcodeproj}.xcworkspace"
+          if [[ -f "$workspace/contents.xcworkspacedata" ]]; then
+            project_args=(-workspace "$workspace")
+          fi
+
+          /usr/bin/xcodebuild \
+            "${project_args[@]}" \
+            -scheme Unity-iPhone \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/roullete-derived-data" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            ENABLE_USER_SCRIPT_SANDBOXING=NO \
+            ARCHS=arm64 \
+            build
+
+      - name: Empacotar o Roullete-Unity.ipa
+        run: |
+          shopt -s nullglob
+          products="$RUNNER_TEMP/roullete-derived-data/Build/Products/Release-iphoneos"
+          apps=("$products"/*.app)
+          if (( ${#apps[@]} != 1 )); then
+            echo "::error::Esperado um app iOS em $products. Encontrados: ${#apps[@]}."
+            exit 1
+          fi
+
+          app="${apps[0]}"
+          test -f "$app/Info.plist"
+          staging="$(mktemp -d "$RUNNER_TEMP/roullete-ipa.XXXXXX")"
+          mkdir "$staging/Payload"
+          /usr/bin/ditto --norsrc "$app" "$staging/Payload/${app##*/}"
+          (
+            cd "$staging"
+            /usr/bin/zip -qry Roullete-Unity.ipa Payload
+          )
+          /usr/bin/unzip -tq "$staging/Roullete-Unity.ipa"
+          mv -f "$staging/Roullete-Unity.ipa" "$RUNNER_TEMP/Roullete-Unity.ipa"
+
+      - name: Enviar IPA aos artefatos do GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: Roullete-Unity
+          path: ${{ runner.temp }}/Roullete-Unity.ipa
+          if-no-files-found: error
+          compression-level: 0
