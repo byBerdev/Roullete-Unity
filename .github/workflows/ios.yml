@@ -12,6 +12,8 @@ jobs:
           echo "Xcode real: $REAL_XCODE"
           sudo xcode-select -s "$REAL_XCODE/Contents/Developer"
           sudo cp -cR "$REAL_XCODE" /Applications/Xcode_Fake17.app
+          sudo /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 15.4" /Applications/Xcode_Fake17.app/Contents/Info.plist
+          sudo /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 15.4" /Applications/Xcode_Fake17.app/Contents/version.plist || true
           PLIST="/Applications/Xcode_Fake17.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/SDKSettings.plist"
           sudo /usr/libexec/PlistBuddy -c "Set :Version 17.5" "$PLIST"
           sudo /usr/libexec/PlistBuddy -c "Set :DefaultProperties:PLATFORM_VERSION 17.5" "$PLIST" || true
@@ -63,3 +65,4 @@ jobs:
         with:
           name: Roullete-Unity-IPA
           path: Roullete-Unity.ipa
+
