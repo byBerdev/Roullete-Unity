@@ -8,7 +8,7 @@ jobs:
       - name: Baixar e Descompactar Projeto
         run: |
           pip3 install --break-system-packages gdown
-          gdown --id 1TxirW1O2WTMt2NiK2bjFzk3E58bbMk07 -O arquivo_projeto
+          gdown 1TxirW1O2WTMt2NiK2bjFzk3E58bbMk07 -O arquivo_projeto
           if file arquivo_projeto | grep -q "Zip archive"; then
             unzip -q arquivo_projeto -d ProjetoXcode
           else
