@@ -5,16 +5,14 @@ jobs:
   build:
     runs-on: macos-15
     steps:
-      - name: Selecionar Xcode 16 e criar compatibilidade de SDK
+      - name: Configurar Xcode 16 e compatibilidade de SDK para Unity 2022
         run: |
           XCODE_16=$(ls -d /Applications/Xcode_16*.app | sort -V | tail -n 1)
           echo "Usando Xcode: $XCODE_16"
           sudo xcode-select -s "$XCODE_16/Contents/Developer"
-          SDK_DIR="$XCODE_16/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs"
-          CURRENT_SDK=$(ls "$SDK_DIR" | grep -E "^iPhoneOS[0-9]+\.[0-9]+\.sdk$" | head -n 1)
-          if [ -n "$CURRENT_SDK" ] && [ ! -e "$SDK_DIR/iPhoneOS17.5.sdk" ]; then
-            sudo ln -s "$SDK_DIR/$CURRENT_SDK" "$SDK_DIR/iPhoneOS17.5.sdk"
-          fi
+          PLIST="$XCODE_16/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/SDKSettings.plist"
+          sudo /usr/libexec/PlistBuddy -c "Set :Version 17.5" "$PLIST"
+          sudo /usr/libexec/PlistBuddy -c "Set :DefaultProperties:PLATFORM_VERSION 17.5" "$PLIST" || true
 
       - name: Baixar e Descompactar Projeto
         run: |
