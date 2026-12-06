@@ -5,14 +5,11 @@ jobs:
   build:
     runs-on: macos-15
     steps:
-      - name: Configurar Xcode 16 e compatibilidade de SDK para Unity 2022
+      - name: Selecionar Xcode 16.4
         run: |
           XCODE_16=$(ls -d /Applications/Xcode_16*.app | sort -V | tail -n 1)
           echo "Usando Xcode: $XCODE_16"
           sudo xcode-select -s "$XCODE_16/Contents/Developer"
-          PLIST="$XCODE_16/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/SDKSettings.plist"
-          sudo /usr/libexec/PlistBuddy -c "Set :Version 17.5" "$PLIST"
-          sudo /usr/libexec/PlistBuddy -c "Set :DefaultProperties:PLATFORM_VERSION 17.5" "$PLIST" || true
 
       - name: Baixar e Descompactar Projeto
         run: |
@@ -25,16 +22,20 @@ jobs:
           fi
           chmod -R +x ProjetoXcode
 
-      - name: Corrigir bug .NET 6 arm64 VM (COMPlus_ReadyToRun=0)
+      - name: Corrigir .NET 6 (COMPlus_ReadyToRun=0) e passar SDK direto para IL2CPP
         run: |
+          XCODE_16=$(ls -d /Applications/Xcode_16*.app | sort -V | tail -n 1)
+          SYSROOT="$XCODE_16/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk"
+          TOOLCHAIN="$XCODE_16/Contents/Developer/Toolchains/XcodeDefault.xctoolchain"
           PBXPROJ=$(find ProjetoXcode -name "project.pbxproj" | head -n 1)
           python3 -c '
           import sys
-          p = sys.argv[1]
+          p, sysroot, toolchain = sys.argv[1], sys.argv[2], sys.argv[3]
           txt = open(p, "r", encoding="utf-8").read()
           txt = txt.replace("shellScript = \"", "shellScript = \"export COMPlus_ReadyToRun=0\\n")
+          txt = txt.replace("\"$IL2CPP\" --compile-cpp", f"\"$IL2CPP\" --compile-cpp --sysroot-path=\"{sysroot}\" --tool-chain-path=\"{toolchain}\"")
           open(p, "w", encoding="utf-8").write(txt)
-          ' "$PBXPROJ"
+          ' "$PBXPROJ" "$SYSROOT" "$TOOLCHAIN"
 
       - name: Build Xcode Project (Unsigned)
         env:
