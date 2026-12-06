@@ -16,10 +16,23 @@ jobs:
           fi
           chmod -R +x ProjetoXcode
 
+      - name: Corrigir bug .NET 6 arm64 VM (COMPlus_ReadyToRun=0)
+        run: |
+          PBXPROJ=$(find ProjetoXcode -name "project.pbxproj" | head -n 1)
+          python3 -c '
+          import sys
+          p = sys.argv[1]
+          txt = open(p, "r", encoding="utf-8").read()
+          txt = txt.replace("shellScript = \"", "shellScript = \"export COMPlus_ReadyToRun=0\\n")
+          open(p, "w", encoding="utf-8").write(txt)
+          ' "$PBXPROJ"
+
       - name: Build Xcode Project (Unsigned)
+        env:
+          COMPlus_ReadyToRun: "0"
         run: |
           XCODEPROJ=$(find ProjetoXcode -name "Unity-iPhone.xcodeproj" | head -n 1)
-          script -q /dev/null xcodebuild -project "$XCODEPROJ" \
+          xcodebuild -project "$XCODEPROJ" \
           -scheme Unity-iPhone \
           -configuration Release \
           -sdk iphoneos \
