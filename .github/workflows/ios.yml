@@ -11,13 +11,11 @@ jobs:
           echo "Usando Xcode: $XCODE_16"
           sudo xcode-select -s "$XCODE_16/Contents/Developer"
           sudo cp -cR "$XCODE_16" /Applications/Xcode_Fake17.app
-          SDK_DIR="/Applications/Xcode_Fake17.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs"
-          sudo rm -f "$SDK_DIR/iPhoneOS.sdk"
-          REAL_SDK=$(ls "$SDK_DIR" | grep -E "^iPhoneOS[0-9]+\.[0-9]+\.sdk$" | head -n 1)
-          sudo ln -s "$REAL_SDK" "$SDK_DIR/iPhoneOS.sdk"
-          PLIST="$SDK_DIR/$REAL_SDK/SDKSettings.plist"
-          sudo /usr/libexec/PlistBuddy -c "Set :Version 17.5" "$PLIST"
-          sudo /usr/libexec/PlistBuddy -c "Set :DefaultProperties:PLATFORM_VERSION 17.5" "$PLIST" || true
+          PLIST="/Applications/Xcode_Fake17.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/SDKSettings.plist"
+          sudo cp "$PLIST" /tmp/SDKSettings.plist
+          sudo /usr/libexec/PlistBuddy -c "Set :Version 17.5" /tmp/SDKSettings.plist
+          sudo /usr/libexec/PlistBuddy -c "Set :DefaultProperties:PLATFORM_VERSION 17.5" /tmp/SDKSettings.plist || true
+          sudo mv -f /tmp/SDKSettings.plist "$PLIST"
 
       - name: Baixar e Descompactar Projeto
         run: |
