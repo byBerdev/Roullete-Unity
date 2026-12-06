@@ -14,18 +14,24 @@ jobs:
           else
             7z x arquivo_projeto -oProjetoXcode -y
           fi
+          chmod -R +x ProjetoXcode
 
       - name: Build Xcode Project (Unsigned)
+        env:
+          TERM: xterm
         run: |
           XCODEPROJ=$(find ProjetoXcode -name "Unity-iPhone.xcodeproj" | head -n 1)
-          xcodebuild -project "$XCODEPROJ" \
-          -scheme Unity-iPhone \
-          -configuration Release \
-          -sdk iphoneos \
-          -derivedDataPath build \
-          CODE_SIGN_IDENTITY="" \
-          CODE_SIGNING_REQUIRED=NO \
-          CODE_SIGNING_ALLOWED=NO
+          if ! xcodebuild -project "$XCODEPROJ" \
+            -scheme Unity-iPhone \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO > xcodebuild.log 2>&1; then
+            tail -n 60 xcodebuild.log
+            exit 1
+          fi
 
       - name: Package IPA
         run: |
