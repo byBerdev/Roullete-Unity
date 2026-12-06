@@ -7,14 +7,17 @@ jobs:
     steps:
       - name: Baixar e Descompactar Projeto
         run: |
-          pip3 install gdown
-          gdown --1RvU-oSul38TU_AGB-rbpYuwv4Pv7KDW -O Build_iOS.zip
-          unzip -q Build_iOS.zip -d ProjetoXcode
+          pip3 install --break-system-packages gdown
+          gdown --id 1TxirW1O2WTMt2NiK2bjFzk3E58bbMk07 -O arquivo_projeto
+          if file arquivo_projeto | grep -q "Zip archive"; then
+            unzip -q arquivo_projeto -d ProjetoXcode
+          else
+            7z x arquivo_projeto -oProjetoXcode -y
+          fi
 
       - name: Build Xcode Project (Unsigned)
         run: |
           XCODEPROJ=$(find ProjetoXcode -name "Unity-iPhone.xcodeproj" | head -n 1)
-          PROJ_DIR=$(dirname "$XCODEPROJ")
           xcodebuild -project "$XCODEPROJ" \
           -scheme Unity-iPhone \
           -configuration Release \
@@ -28,10 +31,10 @@ jobs:
         run: |
           mkdir -p Payload
           cp -r build/Build/Products/Release-iphoneos/*.app Payload/
-          zip -r JogoTeste.ipa Payload
+          zip -r Roullete-Unity.ipa Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: JogoTeste-IPA
-          path: JogoTeste.ipa
+          name: Roullete-Unity-IPA
+          path: Roullete-Unity.ipa
