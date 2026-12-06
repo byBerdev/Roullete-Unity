@@ -1,0 +1,37 @@
+name: Build Unsigned IPA from Drive
+on: [workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Baixar e Descompactar Projeto
+        run: |
+          pip3 install gdown
+          gdown --1RvU-oSul38TU_AGB-rbpYuwv4Pv7KDW -O Build_iOS.zip
+          unzip -q Build_iOS.zip -d ProjetoXcode
+
+      - name: Build Xcode Project (Unsigned)
+        run: |
+          XCODEPROJ=$(find ProjetoXcode -name "Unity-iPhone.xcodeproj" | head -n 1)
+          PROJ_DIR=$(dirname "$XCODEPROJ")
+          xcodebuild -project "$XCODEPROJ" \
+          -scheme Unity-iPhone \
+          -configuration Release \
+          -sdk iphoneos \
+          -derivedDataPath build \
+          CODE_SIGN_IDENTITY="" \
+          CODE_SIGNING_REQUIRED=NO \
+          CODE_SIGNING_ALLOWED=NO
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/*.app Payload/
+          zip -r JogoTeste.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: JogoTeste-IPA
+          path: JogoTeste.ipa
