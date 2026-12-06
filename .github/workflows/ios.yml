@@ -3,7 +3,7 @@ on: [workflow_dispatch]
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Baixar e Descompactar Projeto
         run: |
@@ -16,10 +16,19 @@ jobs:
           fi
           chmod -R +x ProjetoXcode
 
+      - name: Corrigir bug do ConsolePal (terminfo) no Unity 2022
+        run: |
+          mkdir -p /tmp/empty_terminfo
+          PBXPROJ=$(find ProjetoXcode -name "project.pbxproj" | head -n 1)
+          python3 -c '
+          import sys
+          p = sys.argv[1]
+          txt = open(p, "r", encoding="utf-8").read()
+          txt = txt.replace("shellScript = \"", "shellScript = \"export TERMINFO=/tmp/empty_terminfo\\nexport TERM=dumb\\n")
+          open(p, "w", encoding="utf-8").write(txt)
+          ' "$PBXPROJ"
+
       - name: Build Xcode Project (Unsigned)
-        env:
-          TERM: dumb
-          DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION: "0"
         run: |
           XCODEPROJ=$(find ProjetoXcode -name "Unity-iPhone.xcodeproj" | head -n 1)
           xcodebuild -project "$XCODEPROJ" \
