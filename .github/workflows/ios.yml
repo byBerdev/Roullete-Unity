@@ -8,14 +8,13 @@ jobs:
       - name: Configurar Xcode 16.4 e clone compatível com Unity 2022
         run: |
           XCODE_16=$(ls -d /Applications/Xcode_16*.app | sort -V | tail -n 1)
-          echo "Usando Xcode: $XCODE_16"
-          sudo xcode-select -s "$XCODE_16/Contents/Developer"
-          sudo cp -cR "$XCODE_16" /Applications/Xcode_Fake17.app
+          REAL_XCODE=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$XCODE_16")
+          echo "Xcode real: $REAL_XCODE"
+          sudo xcode-select -s "$REAL_XCODE/Contents/Developer"
+          sudo cp -cR "$REAL_XCODE" /Applications/Xcode_Fake17.app
           PLIST="/Applications/Xcode_Fake17.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/SDKSettings.plist"
-          sudo cp "$PLIST" /tmp/SDKSettings.plist
-          sudo /usr/libexec/PlistBuddy -c "Set :Version 17.5" /tmp/SDKSettings.plist
-          sudo /usr/libexec/PlistBuddy -c "Set :DefaultProperties:PLATFORM_VERSION 17.5" /tmp/SDKSettings.plist || true
-          sudo mv -f /tmp/SDKSettings.plist "$PLIST"
+          sudo /usr/libexec/PlistBuddy -c "Set :Version 17.5" "$PLIST"
+          sudo /usr/libexec/PlistBuddy -c "Set :DefaultProperties:PLATFORM_VERSION 17.5" "$PLIST" || true
 
       - name: Baixar e Descompactar Projeto
         run: |
@@ -64,4 +63,3 @@ jobs:
         with:
           name: Roullete-Unity-IPA
           path: Roullete-Unity.ipa
-
