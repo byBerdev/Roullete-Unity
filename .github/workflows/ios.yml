@@ -3,7 +3,7 @@ on: [workflow_dispatch]
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-14
     steps:
       - name: Baixar e Descompactar Projeto
         run: |
@@ -18,20 +18,18 @@ jobs:
 
       - name: Build Xcode Project (Unsigned)
         env:
-          TERM: xterm
+          TERM: dumb
+          DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION: "0"
         run: |
           XCODEPROJ=$(find ProjetoXcode -name "Unity-iPhone.xcodeproj" | head -n 1)
-          if ! xcodebuild -project "$XCODEPROJ" \
-            -scheme Unity-iPhone \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO > xcodebuild.log 2>&1; then
-            tail -n 60 xcodebuild.log
-            exit 1
-          fi
+          xcodebuild -project "$XCODEPROJ" \
+          -scheme Unity-iPhone \
+          -configuration Release \
+          -sdk iphoneos \
+          -derivedDataPath build \
+          CODE_SIGN_IDENTITY="" \
+          CODE_SIGNING_REQUIRED=NO \
+          CODE_SIGNING_ALLOWED=NO
 
       - name: Package IPA
         run: |
