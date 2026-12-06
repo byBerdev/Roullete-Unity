@@ -12,11 +12,29 @@ jobs:
           echo "Xcode real: $REAL_XCODE"
           sudo xcode-select -s "$REAL_XCODE/Contents/Developer"
           sudo cp -cR "$REAL_XCODE" /Applications/Xcode_Fake17.app
+
           sudo /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 15.4" /Applications/Xcode_Fake17.app/Contents/Info.plist
           sudo /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 15.4" /Applications/Xcode_Fake17.app/Contents/version.plist || true
-          PLIST="/Applications/Xcode_Fake17.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk/SDKSettings.plist"
-          sudo /usr/libexec/PlistBuddy -c "Set :Version 17.5" "$PLIST"
-          sudo /usr/libexec/PlistBuddy -c "Set :DefaultProperties:PLATFORM_VERSION 17.5" "$PLIST" || true
+
+          IOS_SDKS="/Applications/Xcode_Fake17.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs"
+          REAL_IOS_SDK=$(ls "$IOS_SDKS" | grep -E "^iPhoneOS[0-9]+\.[0-9]+\.sdk$" | head -n 1)
+          if [ "$REAL_IOS_SDK" != "iPhoneOS17.5.sdk" ]; then
+            sudo mv "$IOS_SDKS/$REAL_IOS_SDK" "$IOS_SDKS/iPhoneOS17.5.sdk"
+            sudo rm -rf "$IOS_SDKS/iPhoneOS.sdk"
+            sudo ln -s "iPhoneOS17.5.sdk" "$IOS_SDKS/iPhoneOS.sdk"
+          fi
+          sudo /usr/libexec/PlistBuddy -c "Set :Version 17.5" "$IOS_SDKS/iPhoneOS17.5.sdk/SDKSettings.plist"
+          sudo /usr/libexec/PlistBuddy -c "Set :DefaultProperties:PLATFORM_VERSION 17.5" "$IOS_SDKS/iPhoneOS17.5.sdk/SDKSettings.plist" || true
+
+          MAC_SDKS="/Applications/Xcode_Fake17.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs"
+          REAL_MAC_SDK=$(ls "$MAC_SDKS" | grep -E "^MacOSX[0-9]+\.[0-9]+\.sdk$" | head -n 1)
+          if [ -n "$REAL_MAC_SDK" ] && [ "$REAL_MAC_SDK" != "MacOSX14.5.sdk" ]; then
+            sudo mv "$MAC_SDKS/$REAL_MAC_SDK" "$MAC_SDKS/MacOSX14.5.sdk"
+            sudo rm -rf "$MAC_SDKS/MacOSX.sdk"
+            sudo ln -s "MacOSX14.5.sdk" "$MAC_SDKS/MacOSX.sdk"
+          fi
+          sudo /usr/libexec/PlistBuddy -c "Set :Version 14.5" "$MAC_SDKS/MacOSX14.5.sdk/SDKSettings.plist" || true
+          sudo /usr/libexec/PlistBuddy -c "Set :DefaultProperties:PLATFORM_VERSION 14.5" "$MAC_SDKS/MacOSX14.5.sdk/SDKSettings.plist" || true
 
       - name: Baixar e Descompactar Projeto
         run: |
@@ -65,4 +83,3 @@ jobs:
         with:
           name: Roullete-Unity-IPA
           path: Roullete-Unity.ipa
-
